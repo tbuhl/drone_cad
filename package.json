@@ -1,0 +1,11 @@
+{
+  "name": "liftcad",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "LiftCAD – web-based heavy-lift multirotor design tool",
+  "scripts": {
+    "start": "python serve.py",
+    "validate": "node tools/validate-model.js"
+  }
+}

@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LiftCAD – Heavy-Lift Multirotor Designer</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='8' cy='8' r='6' fill='none' stroke='%23338ced' stroke-width='2'/><circle cx='24' cy='8' r='6' fill='none' stroke='%23338ced' stroke-width='2'/><circle cx='8' cy='24' r='6' fill='none' stroke='%23338ced' stroke-width='2'/><circle cx='24' cy='24' r='6' fill='none' stroke='%23338ced' stroke-width='2'/><path d='M8 8L24 24M24 8L8 24' stroke='%23e6e9ee' stroke-width='2.5'/></svg>">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js", "three/addons/controls/OrbitControls.js": "./vendor/three/OrbitControls.js", "three/addons/exporters/STLExporter.js": "./vendor/three/STLExporter.js", "leaflet": "./vendor/leaflet/leaflet-src.esm.js" } }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6"/><circle cx="24" cy="8" r="6"/><circle cx="8" cy="24" r="6"/><circle cx="24" cy="24" r="6"/></g><path d="M8 8L24 24M24 8L8 24" stroke="#e6e9ee" stroke-width="2.5"/></svg>
+      <span class="brand-name">Lift<b>CAD</b></span>
+    </div>
+    <input id="projectName" class="project-name" spellcheck="false" aria-label="Project name">
+    <div class="seg" id="regionSeg" role="radiogroup" aria-label="Sourcing region" title="Sourcing region for prices and vendor links">
+      <button data-region="eu">EU</button><button data-region="na">NA</button><button data-region="asia">Asia</button>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn primary" id="btnSuggest"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 1l1.8 4.2L14 7l-4.2 1.8L8 13l-1.8-4.2L2 7l4.2-1.8z" fill="currentColor"/></svg>Suggest build</button>
+    <button class="btn" id="btnTemplates">Templates</button>
+    <button class="btn" id="btnCompare" title="Compare the current design with pinned designs">Compare <span class="badge" id="cmpBadge"></span></button>
+    <button class="btn" id="btnLibrary">Library</button>
+    <div class="menu">
+      <button class="btn" id="btnFile">File ▾</button>
+      <div class="menu-pop" id="fileMenu">
+        <button data-act="templates">New from template…</button>
+        <button data-act="new">Blank design</button>
+        <button data-act="open">Open project (.json)…</button>
+        <button data-act="save">Save project (.json)</button>
+        <button data-act="share">Copy share link</button>
+        <hr>
+        <button data-act="pin">Pin design for comparison</button>
+        <button data-act="compare">Compare designs…</button>
+        <hr>
+        <button data-act="csv">Export BOM (.csv)</button>
+        <button data-act="stl">Export 3D model (.stl)</button>
+        <button data-act="png">Export viewport (.png)</button>
+        <button data-act="report">Print design report</button>
+      </div>
+    </div>
+    <input type="file" id="fileInput" accept=".json,application/json" hidden>
+  </header>
+
+  <main class="workspace">
+    <!-- ======================================================= LEFT: design -->
+    <aside class="panel left" id="leftPanel">
+      <section class="sec">
+        <h3>Mission</h3>
+        <div class="grid2">
+          <label class="fld"><span>Payload</span><div class="inp"><input type="number" id="payloadKg" min="0" step="0.5"><em>kg</em></div></label>
+          <label class="fld"><span>Target hover time</span><div class="inp"><input type="number" id="enduranceMin" min="1" step="1"><em>min</em></div></label>
+          <label class="fld"><span>Required T/W</span><div class="inp"><select id="twReq"><option value="1.6">1.6 (min)</option><option value="1.8">1.8</option><option value="2">2.0 (rec.)</option><option value="2.2">2.2</option><option value="2.5">2.5 (agile)</option></select></div></label>
+          <label class="fld"><span>Usable capacity</span><div class="inp"><input type="number" id="dod" min="50" max="95" step="5"><em>%</em></div></label>
+          <label class="fld"><span>Altitude (AMSL)</span><div class="inp"><input type="number" id="altM" step="100"><em>m</em></div></label>
+          <label class="fld"><span>Air temperature</span><div class="inp"><input type="number" id="tempC" step="1"><em>°C</em></div></label>
+          <label class="fld"><span>Cruise speed</span><div class="inp"><input type="number" id="cruiseMs" min="0" max="40" step="1"><em>m/s</em></div></label>
+        </div>
+      </section>
+
+      <section class="sec">
+        <h3>Airframe</h3>
+        <div class="configs" id="configs" role="radiogroup" aria-label="Airframe configuration"></div>
+        <div class="grid2">
+          <label class="fld"><span>Rotor diameter</span><div class="inp"><select id="propDia"></select></div></label>
+          <label class="fld"><span>Prop tip clearance</span><div class="inp"><input type="number" id="clearance" min="2" max="60" step="1"><em>% D</em></div></label>
+        </div>
+        <p class="hint" id="airframeHint"></p>
+      </section>
+
+      <section class="sec">
+        <h3>Components <span class="sub">click to change</span></h3>
+        <div id="slots" class="slots"></div>
+      </section>
+
+      <section class="sec">
+        <h3>Power source <span class="sub" id="powerSum"></span></h3>
+        <div class="seg small power-seg" id="powerSeg" role="radiogroup" aria-label="Power source"></div>
+        <div id="powerBody" class="power-body"></div>
+      </section>
+
+      <section class="sec">
+        <h3>Mission equipment <span class="sub" id="equipSum"></span></h3>
+        <div id="equipList" class="slots"></div>
+        <button class="btn small" id="btnAddEquip" style="margin-top:6px">+ Add equipment</button>
+      </section>
+
+      <details class="sec adv">
+        <summary>Advanced model settings</summary>
+        <div class="grid2">
+          <label class="fld"><span>Installed thrust factor</span><div class="inp"><input type="number" id="installedFactor" min="0.8" max="1" step="0.01"></div></label>
+          <label class="fld"><span>Coaxial efficiency</span><div class="inp"><input type="number" id="coaxFactor" min="0.7" max="1" step="0.01"></div></label>
+          <label class="fld"><span>Hardware allowance</span><div class="inp"><input type="number" id="hwAllowance" min="0" max="30" step="1"><em>%</em></div></label>
+          <label class="fld"><span>Mixed-flight factor</span><div class="inp"><input type="number" id="mixedFlightFactor" min="0.5" max="1" step="0.05"></div></label>
+          <label class="fld"><span>Avionics power</span><div class="inp"><input type="number" id="avionicsW" min="0" step="10"><em>W</em></div></label>
+          <label class="fld"><span>Drag area (0 = auto)</span><div class="inp"><input type="number" id="dragAreaM2" min="0" step="0.05"><em>m²</em></div></label>
+        </div>
+        <p class="hint">Installed factor covers rotor download on arms/hub. Coaxial efficiency is the thrust factor applied to each rotor of a coaxial pair (≈0.86). Mission-equipment power is added to avionics power automatically. Drag area is the equivalent flat-plate area for forward flight (auto: 0.04·AUW<sup>2/3</sup> incl. rotor drag + equipment).</p>
+      </details>
+    </aside>
+
+    <!-- ===================================================== CENTER: viewport -->
+    <section class="viewport-wrap">
+      <div class="viewport" id="viewport"></div>
+      <div class="dim-overlay" id="dimOverlay"></div>
+      <div class="vp-toolbar">
+        <div class="seg small stage-seg" id="stageSeg" title="Show the 3D model, the mission map or the dynamics simulation">
+          <button data-stage="3d" class="on">3D model</button><button data-stage="map">Mission map</button><button data-stage="sim">Simulation</button>
+        </div>
+        <div class="seg small" id="viewSeg">
+          <button data-view="iso" class="on">Iso</button><button data-view="top">Top</button><button data-view="front">Front</button><button data-view="side">Side</button>
+        </div>
+        <div class="seg small toggles" id="toggleSeg">
+          <button data-tog="discs" class="on" title="Rotor discs">Discs</button><button data-tog="dims" class="on" title="Dimensions">Dims</button><button data-tog="spin" title="Spin rotors">Spin</button><button data-tog="wire" title="Wireframe">Wire</button>
+        </div>
+      </div>
+      <div class="vp-card" id="dimCard"></div>
+      <div class="vp-title" id="vpTitle"></div>
+    </section>
+
+    <!-- ===================================================== RIGHT: analysis -->
+    <aside class="panel right">
+      <nav class="tabs" id="tabs" role="tablist">
+        <button data-tab="perf" class="on" role="tab">Performance</button>
+        <button data-tab="struct" role="tab">Structure</button>
+        <button data-tab="bom" role="tab">Mass &amp; BOM</button>
+        <button data-tab="checks" role="tab">Checks <span class="badge" id="checkBadge"></span></button>
+        <button data-tab="mission" role="tab">Mission</button>
+        <button data-tab="dyn" role="tab">Dynamics</button>
+      </nav>
+      <div class="tab-body" id="tab-perf"></div>
+      <div class="tab-body" id="tab-struct" hidden></div>
+      <div class="tab-body" id="tab-bom" hidden></div>
+      <div class="tab-body" id="tab-checks" hidden></div>
+      <div class="tab-body" id="tab-mission" hidden></div>
+      <div class="tab-body" id="tab-dyn" hidden></div>
+    </aside>
+  </main>
+
+  <footer class="statusbar" id="statusbar"></footer>
+
+  <!-- Modal host -->
+  <div class="modal-back" id="modalBack" hidden>
+    <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
