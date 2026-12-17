@@ -46,7 +46,7 @@ ES modules need HTTP, so opening `index.html` directly from disk will not work.
    the battery is swapped when no series count fits, and landing gear and power module follow the AUW and current.
 5. **Region** (EU default · NA · Asia): switches currency, price basis and vendor
    links in the library and BOM.
-6. **Export**: BOM CSV, project JSON, STL (Z-up, mm), PNG, printable report, share link.
+6. **Export**: BOM CSV, project JSON, STL (Z-up, mm), PNG, printable documentation pack, share link.
 7. **Mission** tab: plan a real operation with the drone on a satellite or OpenStreetMap map (below).
 8. **Compare and optimise**:
    - **Compare** (top bar, or *File → Pin design for comparison*) puts the current design next to up to
@@ -79,6 +79,41 @@ ES modules need HTTP, so opening `index.html` directly from disk will not work.
     - fuel or H₂ on board and the reserve if the source fails;
     - direct operating cost per flight hour by item;
     - turnaround, and flight hours per shift (battery sets and charger, refuel or cylinder swap). Energy prices are editable.
+
+11. **Compliance** tab (Phase 6): EU SORA 2.5 pre-assessment or the US FAA pathway, design checklists,
+    maintenance plan and cost of ownership. *File → Print documentation pack* prints a cover sheet plus every tab.
+
+## Compliance (js/compliance.js, js/maintenance.js)
+
+Indicative pre-design aid, not legal advice. The SORA tables are transcribed from the EASA AMC & GM to
+Regulation (EU) 2019/947 (SORA 2.5, Annex to ED Decision 2025/018/R).
+
+- **EU category**: open A3 (privately built, < 25 kg, VLOS, ≤ 120 m, no dropping), specific (SORA), or
+  certified. Hints for STS-01/02 (need C5/C6) and PDRA-S01/S02.
+- **SORA 2.5**:
+  - Ground risk: the iGRC column comes from the tip-to-tip dimension and the maximum commanded speed. The model
+    estimate can be overridden with a flight-controller speed limit, and the tab tells you when a lower limit
+    would drop the column.
+  - Mitigations: M1(A/B/C) floored at the controlled-ground-area value, then M2. A parachute in the equipment
+    list is credited as M2 medium by default.
+  - Air risk: initial ARC from the airspace encounter category (auto from height and population, or chosen),
+    with the strategic reductions Annex C allows.
+  - Then the SAIL, TMPR, containment robustness (Tables 8–13) and the 17 OSOs with their required
+    robustness. Where LiftCAD holds evidence (maintenance plan, motor-out T/W, C2 link, flight controller,
+    mission plan, gust tests), the OSO table points to it.
+- **Volumes** (Annex A.5.2):
+  - contingency volume for a multirotor stopping at 45°, or for a parachute;
+  - ground risk buffer by the 1:1 rule, ballistic descent or parachute drift (opening time, descent rate, max wind);
+  - adjacent area (3 min at max speed, 5–35 km).
+- **Mission link**: with a mission plan, flight height and VLOS/BVLOS default from it.
+- **US**: Part 107 below 55 lb, otherwise a 44807 exemption. Checklist of waivers and other rules:
+  §§ 107.31 / 107.51 / 107.39, Part 137 for spraying, Remote ID (Part 89), LAANC, night lighting.
+- **Maintenance plan** (OSO #03): tasks are generated from the parts, by area: airframe, propulsion,
+  energy, avionics, parachute, spray system, generator / fuel cell / tether. Intervals in flight hours,
+  cycles or months, with labour and parts cost (est.). Manufacturer instructions take precedence.
+- **Cost of ownership**: depreciation (BOM less residual value), insurance, energy and wear (Performance tab),
+  maintenance parts and labour, optional crew. Shown per flight hour, per year and over the service life.
+- `node tools/compliance-test.mjs`: hand-checked SORA cases (exit 1 on failure), plus a summary of every template.
 
 ## Alternative power (js/power.js)
 
@@ -298,6 +333,9 @@ js/calib.js              thrust-stand CSV import and fit (C_T, C_P, KV, R)
 tools/sim-test.mjs       runs every template through the gust / turbulence / step / motor-out scenarios
 js/power.js              hybrid / fuel-cell / tether power systems, source endurance, turnaround and cost per flight hour
 tools/power-test.mjs     battery, hybrid, fuel-cell and tether variants of a template
+js/compliance.js         SORA 2.5 (iGRC, mitigations, ARC, SAIL, containment, OSOs, volumes), EU category, US FAA pathway
+js/maintenance.js        maintenance plan and total cost of ownership
+tools/compliance-test.mjs SORA table assertions + template summary
 vendor/leaflet/          Leaflet 1.9.4 (BSD-2)
 ROADMAP.md               development plan
 serve.py              local server
@@ -311,6 +349,7 @@ See [ROADMAP.md](ROADMAP.md). The following phases are implemented:
 - Phase 2: mission planning on real maps.
 - Phase 3: comparison, Pareto trade-offs, variations across airframes, operating envelope.
 - Phase 4: hybrid, hydrogen and tethered power; battery turnaround, cycle life and cost per flight hour.
+- Phase 6: SORA 2.5 pre-assessment, EU/US checklists, maintenance plan, cost of ownership, documentation pack.
 - Phase 5: gust and payload dynamics, mass properties and balance, thermal estimates, noise drivers, thrust-stand calibration.
 
 From Phase 5, full-frame vibration modes, STEP export and absolute noise dB are deferred.

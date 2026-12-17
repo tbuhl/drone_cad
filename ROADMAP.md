@@ -125,10 +125,30 @@ Possible later work:
 - Gust envelopes: the largest gust that passes, per airframe.
 - Running Variations through the gust test.
 
-## Phase 6: compliance and operations
+## Phase 6: compliance and operations *(done)*
 
-- SORA helper (ground risk class, mitigations such as parachute M2, ARC), EU C-class checklist, US waiver checklist.
-- Maintenance plan and cost of ownership, plus a documentation pack (design report + BOM + checks).
+| # | Feature | Status |
+|---|---|---|
+| 6.1 | **SORA 2.5 helper** (Compliance tab), with tables from EASA AMC1 Art. 11 (ED Decision 2025/018/R). It covers: | done |
+| | – iGRC from dimension, speed and population; | |
+| | – M1(A/B/C) with the controlled-area floor, then M2 (a parachute is credited automatically); | |
+| | – initial ARC from the airspace encounter category, with the strategic reductions Annex C allows; | |
+| | – SAIL, TMPR, containment (Tables 8–13), and the 17 OSOs with their required robustness and LiftCAD evidence. | |
+| 6.2 | Contingency volume and ground risk buffer (1:1, ballistic, parachute drift) and the adjacent area, computed from the design (Annex A.5.2). Mission plans set the flight height and VLOS/BVLOS | done |
+| 6.3 | EU category (open A3 / STS–PDRA hints / specific / certified) and a design checklist: MTOM, dimension, Remote ID, geofence, FTS, parachute rating, C2 loss, motor-out, C5/C6 speed items | done |
+| 6.4 | US FAA pathway: Part 107 vs 44807 exemption, plus a waiver and rules checklist (BVLOS, altitude, speed, over people, Part 137, hazmat, Remote ID, LAANC, night) | done |
+| 6.5 | **Maintenance plan** generated from the parts and power source (intervals, labour, parts) | done |
+| 6.6 | **Cost of ownership**: depreciation, insurance, energy and wear, maintenance parts and labour, crew; per flight hour, per year and over the life | done |
+| 6.7 | **Documentation pack**: printed cover sheet with key figures and the indicative category, then performance, structure, BOM, checks, compliance and mission | done |
+
+Deferred / known simplifications:
+
+- Population density and airspace are chosen by hand. A map layer for each (e.g. EASA static population
+  density maps, national airspace data) would make them automatic.
+- No critical-area (CAAT) calculation for non-standard columns, and no full Annex B/E evidence templates.
+- The C-class checklist covers the design-relevant items only; verify against Reg. (EU) 2019/945.
+- Countries outside the EU and US (e.g. UK CAA, CASA, CAAC, JCAB) are not covered.
+- The US Part 108 BVLOS rule is shown as proposed. Re-check its status.
 
 ## Phase 7: platform
 

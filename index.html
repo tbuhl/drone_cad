@@ -41,7 +41,7 @@
         <button data-act="csv">Export BOM (.csv)</button>
         <button data-act="stl">Export 3D model (.stl)</button>
         <button data-act="png">Export viewport (.png)</button>
-        <button data-act="report">Print design report</button>
+        <button data-act="report">Print documentation pack</button>
       </div>
     </div>
     <input type="file" id="fileInput" accept=".json,application/json" hidden>
@@ -125,17 +125,20 @@
 
     <!-- ===================================================== RIGHT: analysis -->
     <aside class="panel right">
+      <div id="printCover" class="print-cover"></div>
       <nav class="tabs" id="tabs" role="tablist">
         <button data-tab="perf" class="on" role="tab">Performance</button>
         <button data-tab="struct" role="tab">Structure</button>
-        <button data-tab="bom" role="tab">Mass &amp; BOM</button>
+        <button data-tab="bom" role="tab">BOM</button>
         <button data-tab="checks" role="tab">Checks <span class="badge" id="checkBadge"></span></button>
+        <button data-tab="comp" role="tab">Compliance</button>
         <button data-tab="mission" role="tab">Mission</button>
         <button data-tab="dyn" role="tab">Dynamics</button>
       </nav>
       <div class="tab-body" id="tab-perf"></div>
       <div class="tab-body" id="tab-struct" hidden></div>
       <div class="tab-body" id="tab-bom" hidden></div>
+      <div class="tab-body" id="tab-comp" hidden></div>
       <div class="tab-body" id="tab-checks" hidden></div>
       <div class="tab-body" id="tab-mission" hidden></div>
       <div class="tab-body" id="tab-dyn" hidden></div>

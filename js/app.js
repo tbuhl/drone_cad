@@ -15,6 +15,8 @@ import { SimUI } from './simui.js';
 import { rotorPositions, autoBalance } from './engineering.js';
 import { openCalibration } from './calib.js';
 import { POWER_TYPES, DEFAULT_POWER, DEFAULT_OPS, operations } from './power.js';
+import { soraAssess, euPathway, usPathway, POP_BANDS, AEC, MITIGATIONS, ADJ_POP, ADJ_ASM, DEFAULT_SORA, SORA_REF } from './compliance.js';
+import { ownership, DEFAULT_OWN } from './maintenance.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -46,6 +48,8 @@ function migrate(d) {
   if (!POWER_TYPES[m.power.type]) m.power.type = 'battery';
   for (const k of ['genset', 'fuelcell', 'tank', 'tether']) if (m.power[k] && !byId(lib, m.power[k])) m.power[k] = null;
   m.ops = { ...DEFAULT_OPS, ...(d.ops && typeof d.ops === 'object' ? d.ops : {}) };
+  const c = d.comp && typeof d.comp === 'object' ? d.comp : {};
+  m.comp = { sora: { ...DEFAULT_SORA, ...(c.sora || {}) }, own: { ...DEFAULT_OWN, ...(c.own || {}) } };
   for (const [k, v] of Object.entries(m.parts)) if (v && !byId(lib, v)) m.parts[k] = base.parts[k];
   m.equip = Array.isArray(d.equip) ? d.equip.filter((id) => byId(lib, id)) : [];
   m.plan = d.plan && typeof d.plan === 'object' && MISSION_TYPES[d.plan.type] ? d.plan : null;
@@ -727,6 +731,152 @@ function renderStatus() {
     <span class="sp"></span>${missionChip()}${templateChip()}<span>Region: ${esc(REGIONS[design.region].name)}</span><span>ρ ${f2.format(r.perf.rho)} kg/m³</span>`;
 }
 
+/* ============================================================ COMPLIANCE */
+let compView = null;            // 'eu' | 'us' (default from the sourcing region)
+const ROB_CLS = { NR: 'nr', Low: 'lo', Medium: 'me', High: 'hi' };
+function renderComp() {
+  const host = $('#tab-comp');
+  if (!result?.ok || !result.perf.hover) { host.innerHTML = '<div class="empty">Complete the design (it must be able to hover) to assess compliance.</div>'; return; }
+  const view = compView || (design.region === 'na' ? 'us' : 'eu');
+  let plan = null;
+  if (design.plan) { try { plan = planMission(design, result); } catch { plan = null; } }
+  const s = soraAssess(design, result, plan);
+  const inp = s.inp, P = result.P;
+  const sel = (k, opts, label, hint = '') => `<label class="fld"><span>${label}</span><div class="inp"><select data-sora="${k}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${String(inp[k]) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>${hint ? `<em class="fh">${hint}</em>` : ''}</label>`;
+  const num = (k, label, unit, step, auto = '') => `<label class="fld"><span>${label}</span><div class="inp"><input type="number" data-sora="${k}" value="${inp[k] || ''}" placeholder="${auto}" min="0" step="${step}"><em>${unit}</em></div></label>`;
+  const chip = (lvl) => `<span class="rob ${ROB_CLS[lvl] || 'nr'}">${lvl}</span>`;
+  const kpi = (l, v, sub, st) => `<div class="kpi"><div class="l">${st ? stIcon(st) + ' ' : ''}${l}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  const m = (v) => `${f0.format(v)} m`;
+  const evidence = {
+    '03': 'Maintenance plan (below)', '05': result.motorOut ? `motor-out T/W ${f2.format(result.motorOut.tw)}` : 'no motor-out redundancy (quad)',
+    '06': P.link ? `C2: ${esc(P.link.model)}` : '—', '07': 'BOM + configuration record (documentation pack)',
+    '08': design.plan ? 'Mission plan & time allocation (Mission tab)' : 'plan a mission', '18': P.fc ? `${esc(P.fc.model)}: envelope protection, geofence` : '—',
+    '19': 'failsafes (RTL / land), parachute trigger logic', '23': 'gust & wind limits: Dynamics tab, mission weather', '24': 'IP rating / temperature range of parts – datasheets',
+  };
+
+  let body = '';
+  if (view === 'eu') {
+    const eu = euPathway(design, result, s);
+    const arcRed = [[0, 'none']].concat(s.arcRedMax >= 1 ? [[1, 'one class (Annex C case)']] : [], s.arcRedMax >= 2 ? [[2, 'two classes (Annex C case)']] : []);
+    body = `
+    <div class="verdict ${eu.openOk ? 'ok' : s.level}">${stIcon(eu.openOk ? 'ok' : s.level)}<div><b>${esc(eu.category)}</b><div>${eu.openOk ? `No SORA needed in the open category. Flown in the specific category (e.g. closer to people), the assessment below gives ${s.sail ? 'SAIL ' + s.sail : 'certified'}.` : esc(s.verdict)}</div></div></div>
+    <ul class="reasons">${eu.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+
+    <h4>SORA 2.5 pre-assessment <small>${esc(SORA_REF)} · indicative</small></h4>
+    <div class="kpis four">
+      ${kpi('Intrinsic GRC', s.igrc ?? '—', `${s.colLabel} column · ${esc((POP_BANDS.find((p) => p.k === inp.pop) || {}).label || '')}`, s.outOfScope ? 'error' : null)}
+      ${kpi('Final GRC', s.fgrc ?? '—', s.steps.length ? s.steps.map((x) => `${MITIGATIONS[x.k].label.split(' ')[0]} ${x.level} ${x.red}`).join(' · ') : 'no mitigations', s.certified ? 'error' : null)}
+      ${kpi('Air risk class', `${s.arcInit.toUpperCase()}${s.arcRes !== s.arcInit ? '→' + s.arcRes.toUpperCase() : ''}`, esc(s.aec.label.split(' · ')[0]) + (s.vlos ? ' · VLOS' : ' · BVLOS'))}
+      ${kpi('SAIL', s.sail || '—', s.sail ? `${s.osos.filter((o) => o.req !== 'NR').length} OSOs required` : 'certified category', s.level)}
+    </div>
+
+    <div class="grid2 sora-in">
+      ${sel('pop', POP_BANDS.map((p) => [p.k, p.label]), 'Population in the iGRC footprint (max)', 'highest density under flight geography + buffer')}
+      ${sel('vlos', [['auto', `auto (${s.vlos ? 'VLOS' : 'BVLOS'})`], ['vlos', 'VLOS'], ['bvlos', 'BVLOS']], 'Visual line of sight')}
+      ${sel('aec', [['auto', `auto – ${s.aec.label.split(' · ')[0]}`], ...AEC.map((a) => [a.k, a.label])], 'Airspace (initial ARC)')}
+      ${sel('arcRed', arcRed, 'Strategic air-risk mitigation')}
+      ${num('hFG', 'Flight geography height', 'm', 10, String(s.hFG))}
+      ${num('v0', 'Operating speed V₀', 'm/s', 1, f0.format(s.V0))}
+      ${num('vMax', 'Max commanded speed', 'm/s', 1, f0.format(s.vMaxModel))}
+      ${sel('altSrc', [['baro', 'barometric (1 m)'], ['gnss', 'GNSS (4 m)']], 'Altitude source')}
+    </div>
+    <h4>Ground-risk mitigations</h4>
+    <div class="grid2 sora-in">
+      ${sel('m1a', [['', 'none'], ['L', 'Low (−1)'], ['M', 'Medium (−2)']], MITIGATIONS.m1a.label)}
+      ${sel('m1b', [['', 'none'], ['M', 'Medium (−1)'], ['H', 'High (−2)']], MITIGATIONS.m1b.label)}
+      ${sel('m1c', [['', 'none'], ['L', 'Low (−1)']], MITIGATIONS.m1c.label)}
+      ${sel('m2', [['auto', `auto (${s.chute ? 'parachute → Medium' : 'none'})`], ['', 'none'], ['M', 'Medium (−1)'], ['H', 'High (−2)']], 'M2 Impact dynamics (parachute)')}
+      ${sel('buffer', [['auto', `auto (${s.grb.method})`], ['1:1', '1:1 rule'], ['ballistic', 'ballistic'], ...(s.chute ? [['parachute', 'parachute descent']] : [])], 'Ground risk buffer')}
+      ${s.chute ? `${num('tP', 'Parachute opening time', 's', 0.5, '2')}${num('vz', 'Descent rate under canopy', 'm/s', 0.5, '5')}${num('windMax', 'Max operating wind', 'm/s', 1, '10')}` : ''}
+    </div>
+    <h4>Volumes &amp; containment</h4>
+    <table class="data kv">
+      <tr><td>Max characteristic dimension · max speed</td><td class="n">${f2.format(s.cd)} m · ${f0.format(s.vMax)} m/s${inp.vMax > 0 ? ' (FC limit)' : ' (model est.)'} → ${s.colLabel} column</td></tr>
+      <tr><td>Contingency volume (horizontal · height)</td><td class="n">+${m(s.cv.s)} · ${m(s.cv.h)} AGL</td></tr>
+      <tr><td>Ground risk buffer (${esc(s.grb.method)})</td><td class="n">${m(s.grb.value)} <span class="muted">· 1:1 ${m(s.grb.rule)} · ballistic ${m(s.grb.ballistic)}${s.grb.chute != null ? ` · parachute ${m(s.grb.chute)}` : ''}</span></td></tr>
+      <tr><td>Adjacent area (3 min at max speed, 5–35 km)</td><td class="n">${f1.format(s.adjKm)} km</td></tr>
+      <tr><td>Tactical mitigation (TMPR)</td><td class="n">${esc(s.tmpr)}</td></tr>
+      <tr><td>${s.containment ? stIcon(s.containment.code === 'X' ? 'error' : s.containment.code === 'H' ? 'warn' : 'ok') : ''} Containment robustness</td><td class="n">${s.containment ? esc(s.containment.level) : '—'}</td></tr>
+    </table>
+    <div class="grid2 sora-in">
+      ${sel('adjPop', ADJ_POP.map((p) => [p.k, p.label]), 'Adjacent area: average density')}
+      ${sel('adjAsm', ADJ_ASM.map((p) => [p.k, p.label]), 'Largest outdoor assembly within 1 km')}
+    </div>
+    ${s.notes.length ? `<ul class="reasons">${s.notes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${s.sail ? `<h4>Operational safety objectives <small>SAIL ${s.sail} · Table 14</small></h4>
+    <table class="data oso">
+      <tr><th>OSO</th><th>Objective · evidence from</th><th>Robustness</th><th>In LiftCAD</th></tr>
+      ${s.osos.map((o) => `<tr class="${o.req === 'NR' ? 'nr' : ''}"><td class="n">#${o.id}</td><td>${esc(o.title)}<div class="muted" style="font-size:10.5px">${esc(o.who)}</div></td><td>${chip(o.req)}</td><td class="muted">${evidence[o.id] || ''}</td></tr>`).join('')}
+    </table>` : ''}
+    <h4>Design checklist <small>EU 2019/945 · 2019/947</small></h4>
+    ${checkTable(eu.checklist)}
+    <p class="hint">Pre-assessment for design decisions, not a SORA submission or legal advice. Population density must come from maps designated by the competent authority, airspace from the aeronautical chart; M1/M2 credits need the evidence in Annex B (parachute: ASTM F3322 or MoC Light-UAS.2512 for medium robustness).</p>`;
+  } else {
+    const us = usPathway(design, result, s);
+    body = `
+    <div class="verdict ${us.p107 ? 'ok' : 'warn'}">${stIcon(us.p107 ? 'ok' : 'warn')}<div><b>${esc(us.path)}</b><div>${us.p107 ? 'Remote pilot certificate (Part 107), registration under Part 48.' : 'Exemption petition with operating limitations; registration under Part 47; Certificate of Waiver or Authorization for the airspace.'}</div></div></div>
+    <div class="grid2 sora-in">
+      ${sel('vlos', [['auto', `auto (${s.vlos ? 'VLOS' : 'BVLOS'})`], ['vlos', 'VLOS'], ['bvlos', 'BVLOS']], 'Visual line of sight')}
+      ${num('hFG', 'Max height AGL', 'm', 10, String(s.hFG))}
+    </div>
+    <h4>FAA checklist <small>14 CFR Part 107 / 137 / 89</small></h4>
+    ${checkTable(us.checklist)}
+    <p class="hint">Indicative only – not legal advice. Waivers and exemptions are granted case by case with operating limitations.</p>`;
+  }
+  host.innerHTML = `<div class="seg small comp-seg" id="compSeg"><button data-cv="eu" class="${view === 'eu' ? 'on' : ''}">EU · SORA 2.5</button><button data-cv="us" class="${view === 'us' ? 'on' : ''}">US · FAA</button></div>
+    ${body}
+    ${ownershipSection()}`;
+  if (tcoCache) barChart($('#chTco'), tcoCache.lines.filter((l) => l.v > 0.005).map((l) => ({ label: l.k, value: l.v, sub: 'per flight hour' })), { fmt: (v) => money2(v), labelW: 220, aria: 'Cost of ownership per flight hour by item' });
+}
+function checkTable(rows) {
+  const lbl = { ok: 'ok', warn: 'warn', error: 'error', info: 'info', manual: 'info' };
+  return `<table class="data chk">${rows.map((c) => `<tr><td>${c.st === 'manual' ? '<span class="st man" aria-label="to verify">?</span>' : stIcon(lbl[c.st])}</td><td>${esc(c.item)}</td><td class="muted">${esc(c.note || '')}</td></tr>`).join('')}</table>`;
+}
+let tcoCache = null;
+function ownershipSection() {
+  const o = tcoCache = ownership(design, result, (usd) => regionalPrice(usd, design.region));
+  const own = o.own, cur = REGIONS[design.region].currency;
+  const every = (t) => t.unit === 'flight' ? 'every flight' : t.unit === 'h' ? `${t.every} h` : t.unit === 'cycles' ? `${t.every} cycles` : t.every % 12 === 0 ? `${t.every / 12} yr` : `${t.every} months`;
+  const num = (k, label, unit, step) => `<label class="fld"><span>${label}</span><div class="inp"><input type="number" data-own="${k}" value="${+(+own[k]).toFixed(2)}" min="0" step="${step}"><em>${unit}</em></div></label>`;
+  return `<h4>Maintenance plan <small>OSO #03 · intervals est. – manufacturer instructions take precedence</small></h4>
+    <table class="data mnt">
+      <tr><th>Area</th><th>Task</th><th class="n">Interval</th><th class="n">Labour</th><th class="n">Parts</th></tr>
+      ${o.plan.map((t) => `<tr><td class="muted">${esc(t.group)}</td><td>${esc(t.what)}${t.note ? `<div class="muted" style="font-size:11px">${esc(t.note)}</div>` : ''}</td><td class="n">${every(t)}</td><td class="n">${t.labourH ? f1.format(t.labourH) + ' h' : '—'}</td><td class="n">${t.partsUsd ? money(regionalPrice(t.partsUsd, design.region)) : '—'}</td></tr>`).join('')}
+    </table>
+    <h4>Cost of ownership <small>${f0.format(own.hoursYear)} flight h/year · ${f0.format(own.years)} years · est.</small></h4>
+    <div class="kpis four">
+      <div class="kpi"><div class="l">Per flight hour</div><div class="v">${money2(o.perHour)}</div><div class="s">all-in, excl. crew${own.crewHour > 0 ? ' → incl. crew' : ''}</div></div>
+      <div class="kpi"><div class="l">Per year</div><div class="v">${money(o.perYear)}</div><div class="s">${f0.format(own.hoursYear)} flight hours</div></div>
+      <div class="kpi"><div class="l">Over ${f0.format(own.years)} years</div><div class="v">${money(o.life)}</div><div class="s">purchase ${money(o.hull)} incl.</div></div>
+      <div class="kpi"><div class="l">Maintenance load</div><div class="v">${f2.format(o.labourH)}<small>h/h</small></div><div class="s">labour per flight hour</div></div>
+    </div>
+    <div class="chart-card"><div id="chTco"></div></div>
+    <div class="grid2 ops-in">
+      ${num('hoursYear', 'Flight hours per year', 'h', 10)}${num('years', 'Service life', 'years', 1)}
+      ${num('residualPct', 'Residual value', '%', 5)}${num('insurancePct', 'Insurance per year', '% of hull', 0.5)}
+      ${num('labourRate', 'Technician rate', `${cur}/h`, 5)}${num('crewHour', 'Crew cost (optional)', `${cur}/h`, 5)}
+    </div>
+    <p class="hint">Depreciation = purchase price (BOM) less residual value over the service life. Energy and wear come from the Performance tab's operating cost (battery cycle life, fuel or H₂, generator / stack reserves). Insurance rates for heavy UAS vary widely (≈ 5–12 % of hull value per year plus liability) – use your quote.</p>`;
+}
+document.addEventListener('change', (e) => {
+  const t = e.target, ks = t?.dataset?.sora, ko = t?.dataset?.own;
+  if (!ks && !ko) return;
+  design.comp = design.comp || { sora: { ...DEFAULT_SORA }, own: { ...DEFAULT_OWN } };
+  if (ks) {
+    const v = t.tagName === 'SELECT' ? t.value : parseFloat(t.value);
+    design.comp.sora = { ...DEFAULT_SORA, ...design.comp.sora, [ks]: ks === 'arcRed' ? +v : t.tagName === 'SELECT' ? v : (Number.isFinite(v) && v >= 0 ? v : 0) };
+  } else {
+    const v = parseFloat(t.value);
+    if (!Number.isFinite(v) || v < 0) return;
+    design.comp.own = { ...DEFAULT_OWN, ...design.comp.own, [ko]: v };
+  }
+  update({ rebuild3d: false });
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('#compSeg button'); if (!b) return;
+  compView = b.dataset.cv; renderComp();
+});
+
 /* ============================================================= TEMPLATES */
 const tplById = (id) => TEMPLATES.find((t) => t.id === id);
 // Fields that define a variation of a template (name and region excluded).
@@ -864,7 +1014,7 @@ function openTemplates(kind = 'drone') {
 }
 
 function renderTab() {
-  ({ perf: renderPerf, struct: renderStruct, bom: renderBom, checks: renderChecks, mission: () => missionUI.render(result, design), dyn: () => simUI.render(result, design) })[activeTab]();
+  ({ perf: renderPerf, struct: renderStruct, bom: renderBom, checks: renderChecks, comp: renderComp, mission: () => missionUI.render(result, design), dyn: () => simUI.render(result, design) })[activeTab]();
 }
 
 let raf = 0;
@@ -1371,10 +1521,33 @@ function fileAction(act) {
 const encodeDesign = (d) => btoa(unescape(encodeURIComponent(JSON.stringify(d)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const decodeDesign = (s) => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/')))));
 
+// Cover sheet of the documentation pack (print only).
+function printCover() {
+  const r = result; if (!r?.ok) return;
+  let plan = null; if (design.plan) { try { plan = planMission(design, r); } catch { plan = null; } }
+  const s = r.perf.hover ? soraAssess(design, r, plan) : null;
+  const eu = s ? euPathway(design, r, s) : null;
+  const t = design.templateId ? tplById(design.templateId) : null;
+  const e = r.issues.filter((i) => i.level === 'error').length, w = r.issues.filter((i) => i.level === 'warn').length;
+  $('#printCover').innerHTML = `<h1>${esc(design.name || 'LiftCAD design')}</h1>
+    <p class="pc-sub">Design documentation pack · ${new Date().toISOString().slice(0, 10)} · LiftCAD${t ? ` · based on template “${esc(t.name)}”` : ''}</p>
+    <table class="data kv">
+      <tr><td>Airframe</td><td>${esc(r.cfg.name)} · ${esc(r.P.motor.model)} · ${r.P.prop.diaIn}" · ${r.elec.cellsS}S</td></tr>
+      <tr><td>Take-off mass · payload</td><td>${f1.format(r.perf.auw)} kg · ${f1.format(design.mission.payloadKg)} kg</td></tr>
+      <tr><td>T/W · hover endurance</td><td>${f2.format(r.perf.tw)} · ${endTxt(r.perf.endurance)}${r.power?.type !== 'battery' ? ` (${esc(POWER_TYPES[r.power.type].label)})` : ''}</td></tr>
+      <tr><td>Bill of materials</td><td>${money(r.cost)} (${esc(REGIONS[design.region].name)})</td></tr>
+      <tr><td>Design checks</td><td>${e} errors · ${w} warnings</td></tr>
+      ${eu ? `<tr><td>EU category (indicative)</td><td>${esc(eu.category)}${s.sail ? `${eu.openOk ? ' · if specific:' : ' ·'} final GRC ${s.fgrc} · ARC-${s.arcRes} · SAIL ${s.sail}` : ''}</td></tr>` : ''}
+      ${design.plan ? `<tr><td>Mission</td><td>${esc(MISSION_TYPES[design.plan.type]?.label || design.plan.type)}</td></tr>` : ''}
+    </table>
+    <p class="pc-sub">Contents: performance · structure &amp; balance · mass &amp; BOM · design checks · compliance (SORA 2.5 pre-assessment, checklists, maintenance plan, cost of ownership)${design.plan ? ' · mission plan' : ''}. Pre-design estimates – validate by test.</p>`;
+}
+
 function printReport() {
   // Render every tab so the print stylesheet can show them all.
   const prev = activeTab;
-  ['perf', 'struct', 'bom', 'checks', ...(design.plan ? ['mission'] : [])].forEach((t) => { activeTab = t; renderTab(); });
+  ['perf', 'struct', 'bom', 'checks', 'comp', ...(design.plan ? ['mission'] : [])].forEach((t) => { activeTab = t; renderTab(); });
+  printCover();
   activeTab = prev;
   setTimeout(() => window.print(), 50);
 }

@@ -273,10 +273,14 @@ export function planMission(design, r) {
 
   // Tethered power: the drone stays within the tether length of the ground station
   // (placed at the launch point); slant distance to every task point is checked.
+  // Footprint of the plan (also used by the SORA helper: VLOS range, flight height).
+  let far = 0, farGround = 0, maxAlt = 0;
+  for (const t of tasks) {
+    maxAlt = Math.max(maxAlt, t.alt || 0);
+    for (const q of [t.from, t.to]) if (q) { const g = dist2(L0, q); farGround = Math.max(farGround, g); far = Math.max(far, Math.hypot(g, t.alt || 0)); }
+  }
   if (r.power?.type === 'tether') {
     const Lt = r.power.tetherM || 0;
-    let far = 0;
-    for (const t of tasks) for (const q of [t.from, t.to]) if (q) far = Math.max(far, Math.hypot(dist2(L0, q), t.alt || 0));
     if (far > Lt * 0.95) add('error', `Tethered drone: the mission needs ${Math.round(far)} m slant distance from the ground station, the tether is ${Math.round(Lt)} m – move the station to the work site or use a longer tether`);
     else add('info', `Tethered: all task points within ${Math.round(far)} m of the ground station (tether ${Math.round(Lt)} m)`);
   }
@@ -436,7 +440,7 @@ export function planMission(design, r) {
   const ok = !stuck && !issues.some((i) => i.level === 'error');
   return {
     ok, type: plan.type, label: T.label, params: P, sorties, ground, flightS, groundS, totalS, workS, allocation, timeline, metrics, issues,
-    usableWh, reservePct: P.reservePct, launchLL, windAlpha: wind.alpha,
+    usableWh, reservePct: P.reservePct, launchLL, windAlpha: wind.alpha, footprint: { maxDistM: farGround, maxSlantM: far, maxAltM: maxAlt },
   };
 }
 
