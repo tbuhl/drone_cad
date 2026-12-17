@@ -17,6 +17,8 @@ import { openCalibration } from './calib.js';
 import { POWER_TYPES, DEFAULT_POWER, DEFAULT_OPS, operations } from './power.js';
 import { soraAssess, euPathway, usPathway, POP_BANDS, AEC, MITIGATIONS, ADJ_POP, ADJ_ASM, DEFAULT_SORA, SORA_REF } from './compliance.js';
 import { ownership, DEFAULT_OWN } from './maintenance.js';
+import { composeLibrary, decodeShare, summaryOf } from './platform.js';
+import { initPlatform, libraryInputs, initFx, sourceRows, bomSourceLine, addPriceUpdate, priceFormHtml, projectChip, detachProject, openSaveRevision, openProjects, openShare, openPacks, shareLink } from './platformui.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -33,7 +35,9 @@ let activeTab = 'perf';
 
 function loadJSON(k, def) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? def; } catch { return def; } }
 function buildLib() {
-  const l = [...LIBRARY, ...custom.map(normalizeCustom)];
+  // Built-in library + installed packs + custom parts, then price updates (platform.js).
+  const { packs, prices } = libraryInputs();
+  const l = composeLibrary(LIBRARY, packs, custom.map(normalizeCustom), prices);
   // Motors specified by electrical data (e.g. EMRAX) get their max thrust from the model.
   for (const m of l) if (m.cat === 'motor') { try { motorModel(m, l); } catch { /* incomplete custom part */ } }
   return l;
@@ -689,6 +693,7 @@ function renderBom() {
           <td class="n">${l.qty}${l.unit !== 'pcs' ? `<div class="muted">${esc(l.unit)}</div>` : ''}</td><td class="n">${money(l.unitPrice)}</td><td class="n">${money(l.total)}</td><td class="n">${l.massG != null ? kgFmt(l.massG / 1000) : ''}</td></tr>`).join('')).join('')}
       <tr class="tot"><td>Total (excl. payload)</td><td></td><td></td><td class="n">${money(result.cost)}</td><td class="n">${f1.format(result.perf.empty)} kg</td></tr>
     </table>
+    <p class="hint">${bomSourceLine(design.region, lib)}. <a href="#" data-act="packs">Packs &amp; prices…</a></p>
     <p class="hint">${esc(reg.note)}. Vendor links open the shop's search (or a site search) for the part, so they keep working when catalogues change. Prices and masses marked <span class="est">est.</span> are estimates.</p>
     <div style="display:flex;gap:8px;margin-top:10px"><button class="btn small" data-act="csv">Export CSV</button><button class="btn small" data-act="report">Print report</button></div>`;
   barChart($('#chMass'), massRows, { fmt: (v) => kgFmt(v), labelW: 108, aria: 'Mass breakdown' });
@@ -728,7 +733,7 @@ function renderStatus() {
     <span>AUW <b>${f1.format(r.perf.auw)} kg</b></span><span>T/W <b>${f2.format(r.perf.tw)}</b></span>
     <span>Hover <b>${r.perf.hover ? f0.format(r.perf.hover.tau * 100) + ' %' : '—'}</b> · <b>${f1.format(r.perf.hoverPowerW / 1000)} kW</b></span>
     <span>Endurance <b>${endTxt(r.perf.endurance)}</b>${r.power?.type !== 'battery' ? ` · ${esc(POWER_TYPES[r.power.type].short)}` : ''}</span><span>Cost <b>${money(r.cost)}</b></span>
-    <span class="sp"></span>${missionChip()}${templateChip()}<span>Region: ${esc(REGIONS[design.region].name)}</span><span>ρ ${f2.format(r.perf.rho)} kg/m³</span>`;
+    <span class="sp"></span>${projectChip(design)}${missionChip()}${templateChip()}<span>Region: ${esc(REGIONS[design.region].name)}</span><span>ρ ${f2.format(r.perf.rho)} kg/m³</span>`;
 }
 
 /* ============================================================ COMPLIANCE */
@@ -909,7 +914,7 @@ function missionChip() {
 
 function loadMission(ms, withDrone) {
   const t = tplById(ms.drone);
-  if (withDrone && t) { const d = migrate(cloneDesign(t.design)); d.region = design.region; d.templateId = t.id; design = d; }
+  if (withDrone && t) { detachProject(); const d = migrate(cloneDesign(t.design)); d.region = design.region; d.templateId = t.id; design = d; }
   design.plan = { ...structuredClone(ms.plan), templateId: ms.id, name: ms.name };
   update();
   $('#tabs button[data-tab="mission"]').click();
@@ -917,6 +922,7 @@ function loadMission(ms, withDrone) {
 }
 
 function loadTemplate(t) {
+  detachProject();
   const d = migrate(cloneDesign(t.design));
   d.region = design.region;
   d.templateId = t.id;
@@ -1065,6 +1071,7 @@ function openPicker(cat, fromLibrary = false) {
       <div class="inp" style="width:220px"><input id="pkSearch" placeholder="Search brand, model…"></div>
       <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:var(--text-2)"><input type="checkbox" id="pkCompat"> Compatible only</label>
       <button class="btn small" id="pkAdd">+ Custom part</button>
+      <button class="btn small" id="pkPacks" title="Install community packs, review parts, update prices">Packs &amp; review…</button>
     </div>
     <div class="modal-body"><div class="modal-list" id="pkList"></div><div class="modal-detail" id="pkDetail"></div></div>
     <div class="modal-foot"><span class="note">Δ columns: effect of swapping this part into the current design (dependent parts auto-adapted). Region: ${esc(REGIONS[design.region].name)}.</span><button class="btn" data-close>Close</button></div>`);
@@ -1090,7 +1097,7 @@ function openPicker(cat, fromLibrary = false) {
         const pr = unitPriceUsd(i);
         return `<tr data-id="${esc(i.id)}" class="${state.sel === i.id ? 'sel' : ''} ${isCur ? 'cur' : ''}">
           <td>${stIcon(r.status)}</td>
-          <td><div class="nm">${esc(i.model)}${i.est?.length ? '<span class="est">est.</span>' : ''}${i.custom ? '<span class="est">custom</span>' : ''}</div><div class="br">${esc(i.brand)}${i.integrated ? ' · integrated system' : ''}${i.integratedWith ? ' · kit-only' : ''}</div></td>
+          <td><div class="nm">${esc(i.model)}${i.est?.length ? '<span class="est">est.</span>' : ''}${i.custom ? '<span class="est">custom</span>' : ''}${i.pack ? `<span class="est" title="From pack ${esc(i.pack.name)} v${esc(i.pack.version)}">pack</span>` : ''}${i.priceDate ? `<span class="est" title="Price updated ${esc(i.priceDate)}">price ${esc(i.priceDate.slice(0, 7))}</span>` : ''}</div><div class="br">${esc(i.brand)}${i.integrated ? ' · integrated system' : ''}${i.integratedWith ? ' · kit-only' : ''}</div></td>
           ${cols.map((c) => `<td class="n">${esc(c[1](i))}</td>`).join('')}
           <td class="n">${i.massG != null ? kgFmt(i.massG / 1000) : i.gPerM ? `${f0.format(i.gPerM)} g/m` : '—'}</td>
           <td class="n">${pr ? money(regionalPrice(pr, design.region)) + priceSuffix(i) : i.integratedWith ? 'incl.' : '—'}</td>
@@ -1113,7 +1120,8 @@ function openPicker(cat, fromLibrary = false) {
     const kitOnly = !!i.integratedWith;
     host.innerHTML = `<div class="detail">
       <h3>${esc(i.model)}</h3><div class="br">${esc(i.brand)} · ${esc(CATEGORIES[i.cat].label)}</div>
-      <table>${specs.map(([k, v, f]) => `<tr><td>${k}</td><td>${v}${estTag(i, f)}</td></tr>`).join('')}</table>
+      <table>${specs.map(([k, v, f]) => `<tr><td>${k}</td><td>${v}${estTag(i, f)}</td></tr>`).join('')}${sourceRows(i).map(([k, v]) => `<tr class="src"><td>${k}</td><td>${v}</td></tr>`).join('')}</table>
+      ${priceFormHtml(i, design.region)}
       ${i.notes ? `<div class="notes">${esc(i.notes)}</div>` : ''}
       ${r.changes?.length ? `<div class="chg"><b>Auto-adapted to stay compatible:</b><br>${r.changes.map(esc).join('<br>')}</div>` : ''}
       ${r.r.ok ? `<div class="chg"><b>With this part:</b> AUW ${f1.format(r.r.perf.auw)} kg · T/W ${f2.format(r.r.perf.tw)} · hover ${r.r.perf.hover ? f0.format(r.r.perf.hover.tau * 100) + ' %' : '—'} · ${f1.format(r.r.perf.endurance.minutes)} min · ${money(r.r.cost)}</div>` : ''}
@@ -1125,6 +1133,13 @@ function openPicker(cat, fromLibrary = false) {
           : `<button class="btn primary" id="pkUse" ${isCur || kitOnly ? 'disabled' : ''}>${isCur ? 'In design' : kitOnly ? 'Included with its system' : 'Use in design'}</button>`}
         ${i.custom ? '<button class="btn" id="pkDel">Delete custom part</button>' : ''}
       </div></div>`;
+    $('#puSave', host)?.addEventListener('click', () => {
+      const v = parseFloat($('#puPrice', host).value);
+      if (!(v > 0)) { toast('Enter a price above zero'); return; }
+      addPriceUpdate(i, v, $('#puSrc', host).value.trim(), design.region);
+      lib = buildLib(); update({ rebuild3d: false }); refresh();
+      toast(`Price of ${esc(i.model)} updated to ${money(v)}`);
+    });
     $('#pkUse', host)?.addEventListener('click', () => {
       design.parts[state.cat] = i.id;
       const ch = adaptDependents(design, lib, state.cat);
@@ -1150,6 +1165,7 @@ function openPicker(cat, fromLibrary = false) {
   $('#pkList', modal).addEventListener('click', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr) { state.sel = tr.dataset.id; $$('tr', modal).forEach((t) => t.classList.toggle('sel', t === tr)); renderDetail(); } });
   $('#pkList', modal).addEventListener('dblclick', (e) => { if (e.target.closest('tr[data-id]')) ($('#pkUse', modal) || $('#pkEq', modal))?.click(); });
   $('#pkAdd', modal).addEventListener('click', () => openCustomForm(state.cat));
+  $('#pkPacks', modal).addEventListener('click', () => openPacks());
   setTimeout(refresh, 0);
   $('#pkList', modal).innerHTML = '<div class="empty"><span class="spinner"></span></div>';
 }
@@ -1223,6 +1239,7 @@ const FORM = {
 };
 
 function normalizeCustom(c) {
+  if (c.normalized) return { ...c, custom: true };          // already in library form (from a share link)
   const i = { ...c, custom: true, est: ['usd'] };
   if (i.cat === 'motor') { i.cells = [i.cellsMin, i.cellsMax]; i.propRange = [i.propMin, i.propMax]; i.kv = i.kv || null; }
   if (i.cat === 'esc') i.cells = [i.cellsMin, i.cellsMax];
@@ -1467,6 +1484,7 @@ function renderEnvelope(host) {
 function showModal(html, narrow = false) {
   const m = $('#modal');
   m.className = 'modal' + (narrow ? ' narrow' : '');
+  m.onclick = m.onchange = null;            // dialogs may delegate events on the shared modal element
   m.innerHTML = html;
   $('#modalBack').hidden = false;
   $$('[data-close]', m).forEach((b) => b.addEventListener('click', closeModal));
@@ -1498,7 +1516,7 @@ const slug = () => (design.name || 'liftcad').replace(/[^\w-]+/g, '_');
 
 function fileAction(act) {
   $('#fileMenu').classList.remove('open');
-  if (act === 'new') { closeModal(); const r = design.region; design = cloneDesign(DEFAULT_DESIGN); design.region = r; update(); toast('New blank design'); }
+  if (act === 'new') { closeModal(); detachProject(); const r = design.region; design = cloneDesign(DEFAULT_DESIGN); design.region = r; update(); toast('New blank design'); }
   if (act === 'templates') openTemplates();
   if (act === 'calib') openCalibration({
     design, result, showModal, closeModal,
@@ -1513,13 +1531,12 @@ function fileAction(act) {
   if (act === 'suggest') openSuggest();
   if (act === 'compare') openCompareDlg();
   if (act === 'pin') pinCurrent();
-  if (act === 'share') {
-    const url = `${location.origin}${location.pathname}#d=${encodeDesign(design)}`;
-    navigator.clipboard?.writeText(url).then(() => toast('Share link copied to clipboard'), () => prompt('Copy this link:', url));
-  }
+  if (act === 'share') openShare();
+  if (act === 'copylink') { const url = shareLink(design, lib); navigator.clipboard?.writeText(url).then(() => toast('Share link copied to clipboard'), () => prompt('Copy this link:', url)); }
+  if (act === 'projects') openProjects();
+  if (act === 'saverev') openSaveRevision();
+  if (act === 'packs') openPacks();
 }
-const encodeDesign = (d) => btoa(unescape(encodeURIComponent(JSON.stringify(d)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const decodeDesign = (s) => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/')))));
 
 // Cover sheet of the documentation pack (print only).
 function printCover() {
@@ -1564,7 +1581,7 @@ $('#fileInput').addEventListener('change', async (e) => {
     }
     const d = migrate(data.design || data);
     if (!d) throw new Error('not a LiftCAD project');
-    design = d; update(); toast(`Opened ${esc(f.name)}`);
+    detachProject(); design = d; update(); toast(`Opened ${esc(f.name)}`);
   } catch (err) { toast(`Could not open file: ${esc(err.message)}`, 4000); }
   e.target.value = '';
 });
@@ -1638,7 +1655,17 @@ window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(rend
 function applyHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get('d')) {
-    try { const d = migrate(decodeDesign(h.get('d'))); if (d) { design = d; update(); } } catch { toast('Invalid share link'); }
+    try {
+      const { design: sd, parts } = decodeShare(h.get('d'));
+      const missing = parts.filter((p) => p?.id && p.cat && !byId(lib, p.id));
+      if (missing.length) {
+        custom.push(...missing.map((p) => ({ ...p, normalized: true })));
+        localStorage.setItem(LS_CUSTOM, JSON.stringify(custom));
+        lib = buildLib();
+        toast(`The link carried ${missing.length} part${missing.length > 1 ? 's' : ''} not in your library – added to your custom parts: ${missing.map((p) => esc(p.model)).join(', ')}`, 6000);
+      }
+      const d = migrate(sd); if (d) { detachProject(); design = d; update(); }
+    } catch { toast('Invalid share link'); }
   }
   if (h.get('tab')) $(`#tabs button[data-tab="${h.get('tab')}"]`)?.click();
   if (h.get('view')) $(`#viewSeg button[data-view="${h.get('view')}"]`)?.click();
@@ -1654,6 +1681,18 @@ function applyHash() {
   if (dlg.startsWith('picker:')) openPicker(dlg.split(':')[1], true);
 }
 
+initPlatform({
+  get design() { return design; }, get result() { return result; }, get lib() { return lib; }, get custom() { return custom; },
+  setDesign(d) { const m = migrate(cloneDesign(d)); if (m) { design = m; update(); } },
+  rebuildLib() { lib = buildLib(); design = migrate(design) || design; update(); },
+  normalizeCustom, showModal, closeModal, toast, update,
+  summary() {
+    let cat = '';
+    if (result?.ok && result.perf.hover) { try { cat = euPathway(design, result, soraAssess(design, result, null)).category; } catch { cat = ''; } }
+    return summaryOf(design, result, { money, endText: (e) => endTxt(e), category: cat });
+  },
+});
+initFx(() => update({ rebuild3d: false }));
 initLeft();
 initPower();
 update();

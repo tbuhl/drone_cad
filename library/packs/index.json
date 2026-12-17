@@ -1,0 +1,4 @@
+{
+  "about": "Published LiftCAD library packs. Each entry points to a *.liftcad-pack.json file in this folder; CI checks that id and version match the file.",
+  "packs": []
+}

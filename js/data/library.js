@@ -430,6 +430,10 @@ const powerSources = [
 
 export const LIBRARY = [...motors, ...props, ...escs, ...batteries, ...tubes, ...plates, ...gear, ...fcs, ...gps, ...links, ...power, ...equipment, ...powerSources];
 
+// Version of the built-in library (bump on every data change; packs record the
+// library version they were made against).
+export const LIBRARY_META = { version: '2026.12.2', date: '2026-12-17', priceBasis: 'indicative US street prices, Dec 2026' };
+
 export function byId(lib, id) { return lib.find((c) => c.id === id); }
 export function byCat(lib, cat) { return lib.filter((c) => c.cat === cat); }
 

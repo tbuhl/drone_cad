@@ -10,12 +10,25 @@ export const REGIONS = {
   asia: { id: 'asia', name: 'Asia (direct)', currency: 'USD', symbol: '$', note: 'Indicative factory-direct prices, excl. shipping & import duty' },
 };
 
+// USD → EUR exchange rate. Static default; the app replaces it with the daily
+// ECB reference rate when online (see platform.js fetchFx).
+export const FX = { eurPerUsd: 0.93, date: null, source: 'static default' };
+export function setFx(f) { if (f && f.eurPerUsd > 0.3 && f.eurPerUsd < 3) Object.assign(FX, f); }
+const EU_VAT = 1.2, ASIA_DIRECT = 0.86;
+
 // Price conversion from the stored USD street price.
 export function regionalPrice(usd, region) {
   if (usd == null) return null;
-  if (region === 'eu') return usd * 0.93 * 1.2;   // FX × VAT/import
-  if (region === 'asia') return usd * 0.86;       // factory direct
+  if (region === 'eu') return usd * FX.eurPerUsd * EU_VAT;   // FX × VAT/import
+  if (region === 'asia') return usd * ASIA_DIRECT;           // factory direct
   return usd;
+}
+// Inverse: a local price (as entered by a user in the region's currency) → stored USD.
+export function usdFromLocal(price, region) {
+  if (price == null) return null;
+  if (region === 'eu') return price / (FX.eurPerUsd * EU_VAT);
+  if (region === 'asia') return price / ASIA_DIRECT;
+  return price;
 }
 
 const site = (domain) => (q) => `https://www.google.com/search?q=${encodeURIComponent(`site:${domain} ${q}`)}`;

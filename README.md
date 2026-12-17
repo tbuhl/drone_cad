@@ -82,6 +82,48 @@ ES modules need HTTP, so opening `index.html` directly from disk will not work.
 
 11. **Compliance** tab (Phase 6): EU SORA 2.5 pre-assessment or the US FAA pathway, design checklists,
     maintenance plan and cost of ownership. *File → Print documentation pack* prints a cover sheet plus every tab.
+12. **Platform** (Phase 7, *File* menu): projects with revision history and team-folder sync, *Share & embed*
+    (link, live iframe, static HTML card, Markdown), and *Library packs & review* (install community parts,
+    contribute your own, review submissions, update prices; daily ECB exchange rate).
+
+## Platform (js/platform.js, js/platformui.js, embed.html)
+
+LiftCAD stays a static site: no server, no accounts. Everything below works from the browser,
+a shared folder and the Git repository.
+
+- **Library packs** (`library/packs/`, format in its README): versioned JSON bundles of parts, price
+  updates and reviews, sealed with a SHA-256 of their content (any later edit shows as *modified*).
+  Pack parts are tagged in the picker with their pack, version and review state. Built-in parts can be
+  re-priced by a pack but never replaced. Packs can be disabled or removed; designs that used their
+  parts fall back to library parts.
+- **Contributing**: *Library packs & review → My parts* runs an automated review of each custom part
+  against its library peers. It checks a size-normalised figure of merit (thrust per motor mass, A/g,
+  g/in², Wh/kg by chemistry, price per kg thrust, voltage class), tip Mach and duplicates. You then export
+  a pack and open a pull request. CI (`.github/workflows/validate-packs.yml`) runs
+  `node tools/platform-test.mjs library/packs/*.json` (structure, seal, review, index entries).
+- **Review**: a maintainer opens the submission, checks each part against its datasheet and approves or
+  rejects it. The approval stores reviewer, date and the part's SHA-256, so a later change to the part
+  voids it. The reviewer then saves the reviewed pack or installs the approved parts.
+- **Prices**: any part with a unit price can get *Update price…* in the picker (entered in the region's
+  currency, stored in USD with date and source). Updates show in the picker and the BOM header, and can
+  be exported as a price pack. Live shop prices are not fetched: few shops offer an API and browsers
+  block cross-site requests (CORS).
+- **Exchange rate**: the EU price basis uses the daily ECB reference rate from the Frankfurter API
+  (api.frankfurter.dev, no key), cached for 24 h. The static 0.93 is used offline and by the Node tools.
+- **Projects** (*File → Projects & history*, *Save revision…*): each revision stores the design, KPIs
+  (AUW, T/W, hover time, cost), author and note. History shows deltas per revision, a field-level
+  diff and restore. Saving on top of an older revision, or two people saving in parallel, creates
+  a branch; it is flagged until resolved. The status bar shows the open project, revision and unsaved state.
+- **Team folder** (Chrome/Edge, File System Access API): pick any shared or synced folder (network drive,
+  OneDrive, Dropbox…). Sync writes one `<name>.liftcad-project.json` per project and merges
+  everyone's revisions by id. Other browsers exchange the same files with Export/Import.
+- **Share & embed**: the link holds the whole design (nothing is uploaded), plus any custom or pack parts
+  and updated prices it uses, so it opens on machines without them. `embed.html#d=…&theme=light|dark|auto`
+  is a live card (KPIs, top view, check status) for iframes. A static HTML card (no script) and
+  Markdown are offered for e-mail, wikis and pull requests. Links only work for others once the app is
+  hosted, e.g. on GitHub Pages from this repository.
+- `node tools/platform-test.mjs`: hashing, tamper detection, validation, composition, review, revisions,
+  merge and branching, share links, embed escaping.
 
 ## Compliance (js/compliance.js, js/maintenance.js)
 
@@ -297,10 +339,11 @@ autopilots, GNSS, links and power modules.
 
 - Values come from manufacturer datasheets where available. Anything estimated is
   listed in the item's `est` array and shown with an **est.** badge in the UI.
-- Prices are indicative US street prices converted per region (EU ×0.93 FX ×1.2 VAT; Asia ×0.86 factory-direct).
+- Prices are indicative US street prices converted per region (EU × daily ECB rate × 1.2 VAT; Asia ×0.86 factory-direct).
 - Vendor links are shop searches (or site-restricted searches), not deep product links, so they survive catalogue changes. Manufacturer pages are linked separately.
+- Prices are dated: `LIBRARY_META` in `library.js` records the library version and price basis.
 - **Custom parts**: *Library → + Custom part* (stored in the browser, included in
-  suggestions, BOM and project files). To add parts permanently, append to `library.js`.
+  suggestions, BOM and project files). To share them, export a library pack (see Platform).
 
 ## Project layout
 
@@ -336,6 +379,12 @@ tools/power-test.mjs     battery, hybrid, fuel-cell and tether variants of a tem
 js/compliance.js         SORA 2.5 (iGRC, mitigations, ARC, SAIL, containment, OSOs, volumes), EU category, US FAA pathway
 js/maintenance.js        maintenance plan and total cost of ownership
 tools/compliance-test.mjs SORA table assertions + template summary
+js/platform.js           library packs (hash, validation, composition), part review, project revisions/merge, FX, share links, embed text
+js/platformui.js         packs & review, prices, projects / team folder, share & embed dialogs (browser storage)
+embed.html, js/embed.js  embeddable live design card
+library/packs/           published library packs + index.json (contribution guide in its README)
+.github/workflows/       CI: pack validation, platform tests, model regression
+tools/platform-test.mjs  platform logic tests; with pack files as arguments, validates them (CI)
 vendor/leaflet/          Leaflet 1.9.4 (BSD-2)
 ROADMAP.md               development plan
 serve.py              local server
@@ -351,5 +400,6 @@ See [ROADMAP.md](ROADMAP.md). The following phases are implemented:
 - Phase 4: hybrid, hydrogen and tethered power; battery turnaround, cycle life and cost per flight hour.
 - Phase 6: SORA 2.5 pre-assessment, EU/US checklists, maintenance plan, cost of ownership, documentation pack.
 - Phase 5: gust and payload dynamics, mass properties and balance, thermal estimates, noise drivers, thrust-stand calibration.
+- Phase 7: library packs with review, dated prices and live exchange rate, projects with revisions and team-folder sync, share links and embeds.
 
 From Phase 5, full-frame vibration modes, STEP export and absolute noise dB are deferred.

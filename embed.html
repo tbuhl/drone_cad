@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LiftCAD design card</title>
+  <style>
+    :root { --bg: #ffffff; --fg: #1b1f24; --mut: #5b6472; --line: #d9dee5; --soft: #f3f5f8; --acc: #1f6fd1; --good: #0a8a1f; --warn: #a86b00; --bad: #c42b2c; --rotor: rgba(31,111,209,.12); }
+    [data-theme="dark"] { --bg: #14171c; --fg: #e6e9ee; --mut: #9aa4b2; --line: #2c333e; --soft: #1a1e25; --acc: #5aa5f5; --good: #3cc35a; --warn: #fbb315; --bad: #f07b7b; --rotor: rgba(90,165,245,.14); }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: transparent; }
+    body { font: 13px/1.4 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--fg); }
+    .card { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; max-width: 480px; }
+    .nm { font-size: 15px; font-weight: 700; }
+    .sub { color: var(--mut); font-size: 12px; margin-top: 1px; }
+    .body { display: grid; grid-template-columns: 150px 1fr; gap: 12px; margin: 10px 0; align-items: center; }
+    svg { width: 150px; height: 150px; display: block; }
+    .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .k { background: var(--soft); border-radius: 6px; padding: 5px 8px; }
+    .k .l { font-size: 10.5px; color: var(--mut); }
+    .k .v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .foot { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--mut); border-top: 1px solid var(--line); padding-top: 8px; flex-wrap: wrap; }
+    .foot a { color: var(--acc); text-decoration: none; margin-left: auto; font-weight: 600; }
+    .st { display: inline-flex; width: 15px; height: 15px; border-radius: 50%; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: #fff; }
+    .st.ok { background: var(--good); } .st.warn { background: var(--warn); } .st.error { background: var(--bad); }
+    .err { color: var(--mut); padding: 20px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div id="root"><div class="card"><div class="err">Loading…</div></div></div>
+  <script type="module" src="js/embed.js"></script>
+</body>
+</html>

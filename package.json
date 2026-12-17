@@ -6,6 +6,8 @@
   "description": "LiftCAD – web-based heavy-lift multirotor design tool",
   "scripts": {
     "start": "python serve.py",
-    "validate": "node tools/validate-model.js"
+    "validate": "node tools/validate-model.js",
+    "test": "node tools/platform-test.mjs && node tools/compliance-test.mjs && node tools/power-test.mjs && node tools/mission-test.mjs && node tools/sim-test.mjs",
+    "validate-packs": "node tools/platform-test.mjs library/packs/*.json"
   }
 }

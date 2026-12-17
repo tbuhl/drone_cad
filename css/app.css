@@ -584,3 +584,61 @@ table.data.chk td:first-child { width: 18px; }
 }
 table.data.oso td:nth-child(2) { width: 52%; }
 table.data.oso td:nth-child(4) { width: 26%; }
+
+/* ------------------------------------------------ platform (Phase 7) */
+.modal-list.pad { padding: 12px 16px 18px; }
+.modal-list.pad h4, .modal-detail h4 { margin: 16px 0 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); display: flex; align-items: center; }
+.modal-list.pad h4:first-child, .modal-detail h4:first-child { margin-top: 2px; }
+.modal-head .seg { margin-left: 12px; }
+.plat-p { margin: 0 0 8px; color: var(--text-2); font-size: 12.5px; }
+.plat-p b { color: var(--text); }
+.form-grid.tight { padding: 4px 0 10px; }
+.checks { list-style: none; margin: 4px 0 0; padding: 0; font-size: 11.5px; color: var(--text-2); }
+.checks li { display: flex; gap: 6px; align-items: flex-start; margin: 3px 0; }
+.checks .st { flex: none; }
+.mono { font-family: var(--mono); font-size: 10.5px; }
+pre.json { font-family: var(--mono); font-size: 10.5px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 5px; padding: 8px; max-height: 220px; overflow: auto; white-space: pre-wrap; color: var(--text-2); }
+details > summary { cursor: pointer; color: var(--text-2); font-size: 12px; }
+.warnc { color: var(--warning); }
+.inp.ta { height: auto; }
+.inp.ta textarea { flex: 1; background: transparent; border: 0; outline: none; padding: 6px 8px; resize: vertical; font: inherit; color: inherit; }
+/* picker: provenance + price update */
+.detail tr.src td { color: var(--text-2); font-size: 11.5px; }
+.detail tr.src td:last-child { text-align: right; }
+.pu { margin: 0 0 12px; background: var(--panel-3); border-radius: 5px; padding: 6px 10px; }
+.pu[open] { padding-bottom: 10px; }
+.pu-grid { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; margin-top: 8px; }
+.pu .muted { color: var(--text-3); font-size: 11px; }
+/* review */
+.rv-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; margin-bottom: 8px; }
+.rv-head h3 { margin: 0; font-size: 15px; }
+.rv-head .muted, .rv-part .muted { color: var(--text-3); font-size: 11.5px; }
+.rv-part { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; margin: 10px 0; background: var(--panel-2); }
+.rv-top { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.rv-dec { display: flex; gap: 6px; align-items: flex-start; }
+.rv-dec select, .rv-dec input { background: var(--panel); border: 1px solid var(--border-2); border-radius: 5px; height: 26px; padding: 0 6px; }
+.rv-dec input { width: 220px; }
+/* projects */
+.modal-body.plat2 { grid-template-columns: 250px 1fr; }
+.modal-detail.wide { border-left: 1px solid var(--border); }
+.plist { display: flex; flex-direction: column; padding: 6px; gap: 2px; }
+.pitem { text-align: left; background: none; border: 1px solid transparent; border-radius: 5px; padding: 7px 9px; cursor: pointer; display: flex; flex-wrap: wrap; gap: 2px 4px; align-items: baseline; }
+.pitem:hover { background: var(--panel-2); }
+.pitem.on { background: var(--accent-wash); border-color: var(--accent-2); }
+.pitem > span:last-child { flex-basis: 100%; color: var(--text-3); font-size: 11px; }
+.pj-acts { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 12px; }
+.modal-detail .banner { margin: 0 0 10px; }
+table.hist td { vertical-align: top; }
+table.hist .est { margin-left: 0; margin-right: 3px; display: inline-block; margin-top: 2px; }
+table.diff td { font-size: 11.5px; word-break: break-word; }
+table.diff td:first-child { font-family: var(--mono); font-size: 10.5px; color: var(--text-2); }
+/* share */
+.modal-body.plat-share { grid-template-columns: 1fr 548px; }
+.copyrow { display: flex; gap: 6px; align-items: flex-start; }
+.copyrow input, .copyrow textarea { flex: 1; min-width: 0; background: var(--panel-2); border: 1px solid var(--border-2); border-radius: 5px; padding: 5px 8px; font-family: var(--mono); font-size: 11px; color: var(--text-2); resize: vertical; }
+.copyrow input { height: 28px; }
+#shPrev { width: 100%; height: 300px; border: 0; display: block; color-scheme: normal; }
+#shCard { color-scheme: light; }
+.banner + .modal-body { margin-top: 10px; }
+.modal-list.pad h4 > .muted { margin-left: 6px; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.modal-list.pad .muted { color: var(--text-3); font-size: 11.5px; }

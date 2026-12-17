@@ -150,7 +150,28 @@ Deferred / known simplifications:
 - Countries outside the EU and US (e.g. UK CAA, CASA, CAAC, JCAB) are not covered.
 - The US Part 108 BVLOS rule is shown as proposed. Re-check its status.
 
-## Phase 7: platform
+## Phase 7: platform *(done)*
 
-- Shared/cloud component library with versioned datasheets and user-contributed parts with review.
-- Team projects, live vendor prices, embeddable design summaries.
+Built without a server: the browser, a shared folder and the Git repository carry the data,
+so LiftCAD can still be hosted as a static site (e.g. GitHub Pages).
+
+| # | Feature | Status |
+|---|---|---|
+| 7.1 | **Versioned library**: `LIBRARY_META` (version, date, price basis); every part shows its source (built-in version / pack / custom) and price date in the picker | done |
+| 7.2 | **Library packs**: versioned, SHA-256-sealed JSON bundles of parts, prices and reviews; install from file or from `library/packs/index.json`, enable/disable, export, remove | done |
+| 7.3 | **Contributions with review**: automated plausibility review against library peers, pack export, pull request to `library/packs/`, CI validation, maintainer review (approve/reject tied to the part hash) | done |
+| 7.4 | **Prices**: dated local price updates with source, price packs; daily ECB exchange rate (Frankfurter API, cached) for the EU price basis | done |
+| 7.5 | **Team projects**: named projects with revisions (KPIs, author, note), deltas, field-level diff, restore, branch detection; team-folder sync (File System Access API) or project files | done |
+| 7.6 | **Share & embed**: self-contained share links (carry custom/pack parts and updated prices), live embed card (`embed.html`), static HTML card, Markdown | done |
+
+Deferred / known simplifications:
+
+- No cloud backend or accounts: a team shares projects through a synced folder or files. Concurrent
+  syncs merge by revision id (nothing is lost), but there is no locking and no real-time co-editing.
+- Live shop prices are not fetched (no public shop APIs, and browsers block cross-site requests).
+  A small server-side price scraper or distributor APIs (Octopart/Nexar, DigiKey, Mouser) would be needed.
+- Reviews are signed by name and part hash, not cryptographically. Trust comes from the pull-request
+  history of the repository.
+- The team folder works in Chrome and Edge. Firefox and Safari use project-file export/import.
+- Share links can get long with many custom parts (a warning shows above 8,000 characters). Compression
+  could be added.

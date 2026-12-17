@@ -1,0 +1,23 @@
+name: Validate library packs
+
+on:
+  pull_request:
+    paths: ['library/packs/**', 'js/**', 'tools/platform-test.mjs']
+  push:
+    branches: [main]
+    paths: ['library/packs/**', 'js/**', 'tools/platform-test.mjs']
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Platform logic tests
+        run: node tools/platform-test.mjs
+      - name: Validate packs and index
+        run: node tools/platform-test.mjs library/packs/*.json
+      - name: Model regression
+        run: node tools/validate-model.js
