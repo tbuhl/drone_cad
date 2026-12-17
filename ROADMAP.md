@@ -109,6 +109,7 @@ Deferred / known simplifications:
 | | – KPIs: position excursion, tilt, peak rotor thrust and saturation, swing, cable tension, recovery, power; | |
 | | – charts with a shared time cursor; | |
 | | – an animated side-view replay with wind particles, thrust arrows and trails. | |
+| 5.2b | **Load cases** (13, in one matrix): take-off, landing, hard landing (14 CFR 27.725/727), platform-edge landing, fast descent through the vortex ring state, fast climb, sling pick-up (27.865), payload release, braking stop, plus the wind and failure cases. Thrust per rotor at a given rpm: ground effect (Kan 2019 multirotor flight data; Cheeseman–Bennett as an option), Johnson's VRS inflow model, and blade-element thrust in climb and descent. Spring-damper landing gear, take-off and land-detector logic. Checked against published data by `tools/aero-validate.mjs` | done |
 | 5.3 | **Mass properties and balance** (Structure tab): lumped-mass CoG and inertia, a top view with rotor-load imbalance, battery top/under and fore/aft, payload fore/aft, **Auto-balance**. Battery and payload placement and a CoG marker in 3D. The suggestion engine auto-balances its builds | done |
 | 5.4 | **Motor and ESC temperature** (Performance tab): hover and full-throttle steady state, and time to limit from hover. Uses datasheet winding resistance where available. A manufacturer's recommended load overrides the estimate | done |
 | 5.5 | **Noise drivers**: tip speed and Mach class, blade-passing frequency, disc loading. There is no absolute dB figure, because no published model covers heavy lift | done |
@@ -120,7 +121,8 @@ Deferred / known simplifications:
 Possible later work:
 
 - A 3-DoF / 6-DoF model with yaw coupling.
-- Downwash load on sling payloads.
+- Downwash load on sling payloads; rotor-to-rotor wake interaction.
+- Landing-gear data in the component library (stroke, static deflection, limit load) in place of the estimate.
 - Thermal limits in the simulation (motor temperature over the run).
 - Gust envelopes: the largest gust that passes, per airframe.
 - Running Variations through the gust test.

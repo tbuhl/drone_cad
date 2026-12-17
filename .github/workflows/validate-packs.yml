@@ -2,10 +2,10 @@ name: Validate library packs
 
 on:
   pull_request:
-    paths: ['library/packs/**', 'js/**', 'tools/platform-test.mjs']
+    paths: ['library/packs/**', 'js/**', 'tools/**']
   push:
     branches: [main]
-    paths: ['library/packs/**', 'js/**', 'tools/platform-test.mjs']
+    paths: ['library/packs/**', 'js/**', 'tools/**']
 
 jobs:
   validate:
@@ -21,3 +21,7 @@ jobs:
         run: node tools/platform-test.mjs library/packs/*.json
       - name: Model regression
         run: node tools/validate-model.js
+      - name: Rotor aerodynamics vs published data
+        run: node tools/aero-validate.mjs
+      - name: Load-case simulation invariants
+        run: node tools/sim-test.mjs

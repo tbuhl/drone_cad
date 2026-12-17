@@ -25,8 +25,9 @@ function tooltip(host) {
 }
 
 /**
- * series: [{ name, color, points:[{x,y}] }]
- * opts: { xLabel, yLabel, xFmt, yFmt, refs:[{axis:'x'|'y', value, label, anchor?:'start'}], marker:{x,y,label,below?}, yMin }
+ * series: [{ name, color, points:[{x,y}], dots?, dash? }]  (y = null breaks a line)
+ * opts: { xLabel, yLabel, xFmt, yFmt, refs:[{axis:'x'|'y', value, label, anchor?:'start'}], marker:{x,y,label,below?},
+ *         bands:[{x0, x1, label}], xMin, xMax, yMin, yMax }
  */
 export function lineChart(host, series, opts = {}) {
   host.innerHTML = '';
@@ -34,12 +35,12 @@ export function lineChart(host, series, opts = {}) {
   const W = host.clientWidth || 360, H = opts.height || 190;
   const m = { l: 44, r: 14, t: 12, b: 34 };
   const iw = W - m.l - m.r, ih = H - m.t - m.b;
-  const all = series.flatMap((s) => s.points);
+  const all = series.flatMap((s) => s.points).filter((p) => p.y != null && Number.isFinite(p.y));
   if (!all.length) return;
   const xs = all.map((p) => p.x), ys = all.map((p) => p.y);
   (opts.refs || []).forEach((r) => (r.axis === 'y' ? ys : xs).push(r.value));
-  let x0 = Math.min(...xs), x1 = Math.max(...xs);
-  let y0 = opts.yMin ?? Math.min(0, ...ys), y1 = Math.max(...ys) * 1.08;
+  let x0 = opts.xMin ?? Math.min(...xs), x1 = opts.xMax ?? Math.max(...xs);
+  let y0 = opts.yMin ?? Math.min(0, ...ys), y1 = opts.yMax ?? Math.max(...ys) * 1.08;
   if (x1 === x0) x1 = x0 + 1;
   if (y1 === y0) y1 = y0 + 1;
   const yt = niceTicks(y0, y1, 4); y1 = Math.max(y1, yt[yt.length - 1]);
@@ -61,6 +62,13 @@ export function lineChart(host, series, opts = {}) {
   if (opts.xLabel) el('text', { x: m.l + iw, y: H - 4, class: 'axis-label', 'text-anchor': 'end' }, g).textContent = opts.xLabel;
   if (opts.yLabel) el('text', { x: m.l - 38, y: m.t - 2, class: 'axis-label', 'text-anchor': 'start' }, g).textContent = opts.yLabel;
 
+  // Shaded bands (e.g. an unsafe region), labelled.
+  (opts.bands || []).forEach((b) => {
+    const a = sx(Math.max(x0, Math.min(b.x0, b.x1))), c = sx(Math.min(x1, Math.max(b.x0, b.x1)));
+    if (c <= a) return;
+    el('rect', { x: a, y: m.t, width: c - a, height: ih, class: 'band' }, g);
+    if (b.label) el('text', { x: (a + c) / 2, y: m.t + ih - 6, class: 'band-label', 'text-anchor': 'middle' }, g).textContent = b.label;
+  });
   // Reference lines (limits / targets): dashed, secondary ink, named + valued.
   (opts.refs || []).forEach((r) => {
     if (r.axis === 'y') {
@@ -74,9 +82,17 @@ export function lineChart(host, series, opts = {}) {
   });
 
   series.forEach((s) => {
-    const d = s.points.map((p, i) => `${i ? 'L' : 'M'}${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join('');
+    if (s.dots) {
+      s.points.forEach((p) => { if (p.y != null) el('circle', { cx: sx(p.x), cy: sy(p.y), r: 4, fill: s.color, stroke: 'var(--chart-surface)', 'stroke-width': 2 }, g); });
+      return;
+    }
+    let pen = false;
+    const d = s.points.map((p) => {
+      if (p.y == null || !Number.isFinite(p.y)) { pen = false; return ''; }
+      const c = `${pen ? 'L' : 'M'}${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`; pen = true; return c;
+    }).join('');
     if (s.area) el('path', { d: `${d}L${sx(s.points.at(-1).x)},${sy(y0)}L${sx(s.points[0].x)},${sy(y0)}Z`, fill: s.color, opacity: 0.1 }, g);
-    el('path', { d, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, g);
+    el('path', { d, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', ...(s.dash ? { 'stroke-dasharray': '6 4' } : {}) }, g);
   });
   if (opts.marker && opts.marker.x >= x0 && opts.marker.x <= x1) {
     const mk = opts.marker;
@@ -94,15 +110,16 @@ export function lineChart(host, series, opts = {}) {
     const rect = svg.getBoundingClientRect();
     const px = ev.clientX - rect.left;
     const xv = x0 + ((px - m.l) / iw) * (x1 - x0);
-    const pts = series.reduce((a, s) => (s.points.length > a.length ? s.points : a), series[0].points);
+    const lines = series.filter((s) => !s.dots);
+    const pts = (lines.length ? lines : series).reduce((a, s) => (s.points.length > a.length ? s.points : a), (lines[0] || series[0]).points);
     let idx = 0;
     pts.forEach((p, i) => { if (Math.abs(p.x - xv) < Math.abs(pts[idx].x - xv)) idx = i; });
     const xp = pts[idx].x;
     cross.setAttribute('x1', sx(xp)); cross.setAttribute('x2', sx(xp)); cross.setAttribute('visibility', 'visible');
     let html = `<div class="tip-h">${opts.xName || opts.xLabel || 'x'}: ${xFmt(xp)}</div>`;
     series.forEach((s, k) => {
-      const p = s.points.find((q) => Math.abs(q.x - xp) < 1e-9);
-      if (!p) { dots[k].setAttribute('visibility', 'hidden'); return; }
+      const p = s.dots ? s.points.find((q) => q.y != null && Math.abs(q.x - xp) <= (x1 - x0) * 0.025) : s.points.find((q) => Math.abs(q.x - xp) < 1e-9);
+      if (!p || p.y == null) { dots[k].setAttribute('visibility', 'hidden'); return; }
       dots[k].setAttribute('cx', sx(p.x)); dots[k].setAttribute('cy', sy(p.y)); dots[k].setAttribute('visibility', 'visible');
       html += `<div><span class="key" style="background:${s.color}"></span>${s.name}: <b>${(s.fmt || yFmt)(p.y)}</b></div>`;
       (s.extra || []).forEach((e) => { html += `<div class="tip-sub">${e.name}: ${e.fmt(p)}</div>`; });
@@ -120,7 +137,7 @@ export function lineChart(host, series, opts = {}) {
 
   if (series.length > 1) {
     const lg = document.createElement('div'); lg.className = 'legend';
-    lg.innerHTML = series.map((s) => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join('');
+    lg.innerHTML = series.map((s) => `<span><i class="${s.dots ? 'dot' : s.dash ? 'dash' : ''}" style="${s.dash ? `border-color:${s.color}` : `background:${s.color}`}"></i>${s.name}</span>`).join('');
     host.appendChild(lg);
   }
   // Optional playback cursor (simulation replay) and click-to-seek.

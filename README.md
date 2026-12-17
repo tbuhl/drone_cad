@@ -63,7 +63,7 @@ ES modules need HTTP, so opening `index.html` directly from disk will not work.
      with cells below the required T/W flagged. It covers air density only; battery cold loss is not modelled.
    - Deep links: `#dialog=compare`, `#dialog=variations`, `&view2=trade`.
 9. **Engineering and dynamics** (Phase 5):
-   - **Dynamics** tab: gust and payload simulation, replayed on the *Simulation* stage (details below).
+   - **Dynamics** tab: 13 load cases (take-off, landing, hard and platform-edge landing, VRS descent, climb, sling pick-up, release, braking, gusts, turbulence, motor failure), replayed on the *Simulation* stage (details below).
    - **Structure** tab: centre of gravity, inertia and hover rotor-load imbalance in a top view.
      Battery (top plate / under hub, fore/aft) and payload fore/aft are adjustable, and *Auto-balance*
      brings the CoG over the hub. The 3D view shows the placement and a CoG marker.
@@ -180,38 +180,69 @@ Regulation (EU) 2019/947 (SORA 2.5, Annex to ED Decision 2025/018/R).
 - Not modelled: fuel burn-off making the drone lighter (conservative), and genset or fuel-cell transients.
 - `node tools/power-test.mjs [templateId]` runs every source type on a template.
 
-## Dynamics simulation (js/sim.js, js/simui.js)
+## Dynamics simulation: load cases (js/sim.js, js/simui.js, js/rotoraero.js)
 
-A planar rigid-body model of the evaluated design holding position in wind, in the pitch plane
-(wind on the nose) or the roll plane (wind from the side). RK4 with a 2 ms step; about 10–40 ms per 30 s run.
+A planar rigid-body model of the evaluated design in the pitch plane (wind on the nose) or the roll
+plane (wind from the side). RK4 with a 2 ms step, about 50 ms per case. The **Dynamics** tab runs all
+13 load cases in the background and shows them as one matrix (pass / marginal / fail, key result,
+peak thrust, tilt). Click a row for its inputs, checks, KPIs and charts, and replay it on the
+*Simulation* stage. The stage follows the drone and draws the ground or platform, the landing-gear
+feet with their load, and the downwash while in ground effect.
 
-- **Rotors**: each rotor is a first-order thrust lag.
-  - τ = J / (dQ/dω + K<sub>t</sub>²/R) uses the prop and motor inertia and the motor's back-EMF damping, plus 15 ms of ESC and controller filtering.
-  - The slew rate is limited by the torque headroom to full throttle.
-  - Thrust limits come from the mid-pack maximum.
-- **Aerodynamics**:
-  - airframe drag ½ρf|v|v, with the drag area from the forward-flight model;
-  - rotor H-force ≈ T·V/V<sub>tip</sub>;
-  - vertical gusts change thrust by −½·V<sub>axial</sub>/v<sub>h</sub> (momentum theory).
-- **Payload**:
-  - With a hook, the payload is a point mass on a tension-only elastic cable (1 cm static stretch, light damping), so slack and snatch loads appear. Its drag area is estimated from the mass and can be overridden.
-  - Without a hook, the payload is rigid.
-- **Controller**: cascaded PID like a PX4/ArduPilot position hold.
-  - Attitude bandwidth is 0.8/τ.
-  - Position bandwidth is a quarter of that, and below half the pendulum frequency √(g/L) when slung.
-  - The trim moment and drag feed-forward are included.
-  - Allocation is exact for CoG offsets, with attitude priority and saturation.
-  - Anti-windup is active, and optional anti-sway feedback is scaled to the available bandwidth.
-- **Scenarios**:
-  - 1-cosine gust (horizontal or vertical);
-  - Dryden turbulence (MIL-F-8785C low-altitude length scales, frozen field, seeded);
-  - wind step;
-  - motor failure: the outermost rotor on one side, detected after 0.2 s. On a quad this is a loss of control. The planar model does not show the yaw/roll part.
-- **Verdict**:
-  - fail: loss of control, saturation > 1 s, excursion > 5 m, or a slack sling;
-  - marginal: excursion > 2 m, peak rotor > 90 %, tilt > 30°, swing > 20°, or tension > 1.6 W.
-- **Not modelled**: yaw coupling, real autopilot tuning, sensor noise, and downwash on a sling load.
-  Use it to compare designs and conditions, and confirm in flight test. `node tools/sim-test.mjs [templateId]` runs every template through the scenarios.
+| Group | Load case | What it checks | Source of the defaults |
+|---|---|---|---|
+| Take-off & landing | Take-off | spool-up, lift-off through the ground cushion, climb to 10 m at 1.5 m/s | PX4 MPC_TKO_SPEED |
+| | Landing | 1.5 m/s descent to 10 m, then 0.5 m/s through the cushion; land detector, spool-down | ArduPilot LAND_SPEED |
+| | Hard landing | contact at 2.54 m/s (or 3.11 m/s reserve); gear load against the limit, bounce | 14 CFR 27.725 / 27.727 |
+| | Platform-edge landing | edge 0.25 m beyond the gear: asymmetric ground effect, tilt, slide-off | nacelle roof / deck |
+| Vertical flight | Fast descent (VRS) | descent through the vortex-ring band, thrust loss and roughness, arrest | Johnson NASA TP-2005-213477 |
+| | Fast climb & stop | thrust per rpm drops in climb, overshoot at the stop | blade-element theory |
+| Payload | Sling pick-up | slack sling, snatch load, lift-off of the load | 14 CFR 27.865 (n = 2.5) |
+| | Payload release | balloon and tilt after the release | |
+| | Braking stop | 8 m/s to stop at 2.5 m/s²: tilt, overshoot, swing | PX4 MPC_ACC_HOR |
+| Wind & failures | 1-cosine gust, Dryden turbulence, wind step, motor failure | position hold, saturation, swing, cable tension | MIL-F-8785C |
+
+**Rotor thrust at a given rpm** (js/rotoraero.js), per rotor from its own air velocity:
+
+- **Ground effect**: Kan et al. 2019, the multirotor model measured in flight
+  (T<sub>IGE</sub>/T = (1 − 3R/25z)/(1 + 0.06(V/v<sub>h</sub>)³)). At the same rpm the gain is
+  1/(1 − 0.12·R/z), for example +13 % at z = R. With a body between the rotors the wake fountain
+  pushes the drone *up*, so a multirotor gains more than a single rotor. Only a bare rotor pair
+  loses about 2–3 % at z ≈ 1.5R (Sánchez-Cuevas 2019). The washout above 1.2–2.2 v<sub>h</sub> of
+  in-plane speed is an estimate. Cheeseman–Bennett (single rotor) can be chosen instead, or ground
+  effect switched off.
+- **Climb, descent and vortex ring state**: induced inflow from Johnson's empirical model, which
+  fits wind-tunnel and flight data. Thrust at constant rpm follows blade-element theory, with blade
+  pitch from the prop's P/D. In the vortex-ring band thrust drops and fluctuates (30 % peak by
+  default, est.), and the effect fades near the ground.
+- **Landing gear**: two spring-damper feet (25 mm static deflection, ζ = 0.3, μ = 0.5, limit 3 × W;
+  all est. until you enter the gear data).
+- **Controller**: cascaded PID like PX4/ArduPilot, with jerk-limited references, an attitude-rate
+  limit, weight-on-gear logic, a land detector, and spool-up and spool-down.
+
+**Validation**: `node tools/aero-validate.mjs` checks the models against the published data:
+
+- Kan flight data within 2.4 %;
+- Sánchez-Cuevas single-rotor test stand within 3 %;
+- the inflow extremes of Johnson's model exactly;
+- blade-element slope, zero-thrust point and implied solidity;
+- the simulated gear impact against the exact damped-spring solution within 1 %.
+
+`node tools/sim-test.mjs` runs every template through all load cases and checks the invariants:
+equilibrium, lift-off in ground effect, touchdown speed, the land detector, and ground effect on/off.
+
+**Not modelled**: yaw coupling, rotor-to-rotor wake interaction, real autopilot tuning, sensor
+noise, and downwash on the sling load. Use the results to compare designs and conditions, then
+confirm in flight test.
+
+Sources:
+
+- [Kan et al., RA-L 2019](https://par.nsf.gov/servlets/purl/10267925)
+- [Carter et al., AIAA J. 2021](https://par.nsf.gov/servlets/purl/10181219)
+- [Sánchez-Cuevas et al. 2019](https://zenodo.org/records/3647908/files/Multirotor%20aerodynamic%20effects%20close%20to%20obstacles-preprint.pdf)
+- Cheeseman & Bennett, ARC R&M 3021 (1955)
+- [Johnson, NASA TP-2005-213477](https://rotorcraft.arc.nasa.gov/Publications/files/Johnson%20AHS-SF2004.pdf)
+- [14 CFR 27.725](https://www.law.cornell.edu/cfr/text/14/27.725), [27.727](https://www.law.cornell.edu/cfr/text/14/27.727), [27.865](https://www.law.cornell.edu/cfr/text/14/27.865)
 
 
 ## Mission planning (js/mission.js, js/missionui.js, js/services.js)
@@ -370,10 +401,12 @@ js/services.js           Overpass (turbines, roads, fields), Nominatim, Open-Met
 js/geo.js                geodesy, local frame, polygon area, lawnmower coverage
 js/compare.js            design comparison (pinned designs, deltas, mission re-plan, overlaid curves)
 js/engineering.js        mass properties / CoG / inertia / rotor loads, auto-balance, motor+ESC thermal, noise drivers
-js/sim.js                gust & payload dynamics simulation (planar rigid body, rotor lag, sling, PID hold)
+js/sim.js                load-case dynamics simulation (take-off, landing, VRS, payload, wind; planar rigid body, gear, sling, PID)
+js/rotoraero.js          rotor aerodynamics: ground effect (Kan, Cheeseman–Bennett), Johnson VRS inflow, blade-element thrust
 js/simui.js              Dynamics tab + animated Simulation stage
 js/calib.js              thrust-stand CSV import and fit (C_T, C_P, KV, R)
-tools/sim-test.mjs       runs every template through the gust / turbulence / step / motor-out scenarios
+tools/sim-test.mjs       runs every template through all 13 load cases and checks the invariants
+tools/aero-validate.mjs  checks the rotor aerodynamics against published test and flight data
 js/power.js              hybrid / fuel-cell / tether power systems, source endurance, turnaround and cost per flight hour
 tools/power-test.mjs     battery, hybrid, fuel-cell and tether variants of a template
 js/compliance.js         SORA 2.5 (iGRC, mitigations, ARC, SAIL, containment, OSOs, volumes), EU category, US FAA pathway
